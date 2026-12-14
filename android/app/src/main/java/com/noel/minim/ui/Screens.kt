@@ -29,6 +29,11 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.AccountCircle
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.DownloadDone
+import androidx.compose.material.icons.rounded.DownloadForOffline
+import androidx.compose.material.icons.rounded.Downloading
+import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.MusicNote
@@ -42,6 +47,7 @@ import androidx.compose.material3.TextField
 import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -62,6 +68,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
+import com.noel.minim.Downloads
 import com.noel.minim.Header
 import com.noel.minim.Item
 import com.noel.minim.Kind
@@ -103,6 +110,7 @@ private fun titleOf(ps: PageState): String = when (val v = ps.view) {
     is View.Search -> v.q
     is View.Playlist -> ps.page?.header?.title?.takeIf { it.isNotEmpty() } ?: v.title
     is View.Album, is View.Artist -> ps.page?.header?.title ?: ""
+    View.Downloads -> "Downloads"
 }
 
 @Composable
@@ -118,7 +126,10 @@ fun TabContent() {
             ps == null -> {}
             else -> {
                 TopBar(titleOf(ps), stack.size > 1, stack.size == 1)
-                if (ps.view == View.Library && !Ui.signedIn) SignInPrompt() else PageView(ps)
+                if (ps.view == View.Library) {
+                    DownloadsEntry()
+                    if (!Ui.signedIn) SignInPrompt() else PageView(ps)
+                } else PageView(ps)
             }
         }
     }
@@ -164,6 +175,31 @@ fun SignInPrompt() {
     }
 }
 
+/** The way into the Downloads page, on top of Library; it works signed out and offline. */
+@Composable
+fun DownloadsEntry() {
+    @Suppress("UNUSED_VARIABLE") val v = Ui.dlVersion
+    val n = remember(v) { Downloads.list().size }
+    val busy by Downloads.progress.collectAsState()
+    Row(
+        Modifier.fillMaxWidth().clickable { Ui.open(View.Downloads) }.padding(horizontal = 16.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(Modifier.size(48.dp).clip(RoundedCornerShape(6.dp)).background(C.accent.copy(alpha = 0.18f)), contentAlignment = Alignment.Center) {
+            Icon(if (busy.isNotEmpty()) Icons.Rounded.Downloading else Icons.Rounded.DownloadForOffline, null, tint = C.accent, modifier = Modifier.size(26.dp))
+        }
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f)) {
+            Text("Downloads", color = C.text, fontSize = 15.sp, fontWeight = FontWeight.Medium)
+            Text(
+                if (busy.isNotEmpty()) "Downloading $busy" else if (n == 0) "Songs for listening without internet" else if (n == 1) "1 song on this phone" else "$n songs on this phone",
+                color = C.dim, fontSize = 13.sp, maxLines = 1,
+            )
+        }
+        Icon(Icons.Rounded.ChevronRight, null, tint = C.dim)
+    }
+}
+
 @Composable
 fun Pill(label: String, primary: Boolean = false, icon: ImageVector? = null, onClick: () -> Unit) {
     Row(
@@ -189,7 +225,13 @@ fun PageView(ps: PageState) {
                     Text("Couldn't load this page", color = C.text, fontSize = 16.sp)
                     Text(e, color = C.dim, fontSize = 13.sp, maxLines = 3)
                     Spacer(Modifier.height(16.dp))
-                    Pill("Retry") { Ui.reload(ps) }
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Pill("Retry") { Ui.reload(ps) }
+                        if (ps.view != View.Downloads) Pill("Downloads") {
+                            Ui.selectTab(Tab.Library)
+                            Ui.open(View.Downloads)
+                        }
+                    }
                 }
             }
         }
@@ -275,6 +317,14 @@ fun ItemRow(it: Item, now: Boolean, number: Int? = null, queueIdx: Int? = null, 
             if (sub.isNotEmpty()) Text(sub, color = C.dim.copy(alpha = alpha), fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         if (it.kind == Kind.Song && Ui.isLiked(it.id)) Icon(Icons.Rounded.Favorite, null, tint = C.accent, modifier = Modifier.size(14.dp))
+        if (it.kind == Kind.Song) {
+            @Suppress("UNUSED_VARIABLE") val v = Ui.dlVersion
+            when (Downloads.state(it.id)) {
+                Downloads.State.Done -> Icon(Icons.Rounded.DownloadDone, "Downloaded", tint = C.dim, modifier = Modifier.padding(start = 6.dp).size(15.dp))
+                Downloads.State.Pending -> Icon(Icons.Rounded.Downloading, "Downloading", tint = C.faint, modifier = Modifier.padding(start = 6.dp).size(15.dp))
+                Downloads.State.None -> {}
+            }
+        }
         it.secs?.let { s -> Text(fmtTime(s * 1000L), color = C.faint, fontSize = 12.sp, modifier = Modifier.padding(start = 8.dp)) }
         IconButton(onClick = { Ui.itemMenu(it, queueIdx) }) { Icon(Icons.Rounded.MoreVert, "More", tint = C.dim) }
     }
@@ -329,15 +379,31 @@ private fun Hero(ps: PageState, h: Header) {
             modifier = if (h.authorId != null) Modifier.clickable { Ui.open(View.Artist(h.authorId!!)) } else Modifier,
         )
         Spacer(Modifier.height(14.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
             if (songs.isNotEmpty()) {
                 Pill("Play", primary = true, icon = Icons.Rounded.PlayArrow) { Ui.playList(songs, 0, false, ps) }
                 Pill("Shuffle") { Ui.playList(songs, 0, true, ps) }
             }
             if (artist && h.radio != null) Pill("Radio") { Ui.playWatch(null, h.radio, "Artist radio") }
             if (ps.view is View.Album && h.authorId != null) Pill("Artist") { Ui.open(View.Artist(h.authorId!!)) }
+            if ((ps.view is View.Album || ps.view is View.Playlist) && songs.isNotEmpty()) {
+                @Suppress("UNUSED_VARIABLE") val v = Ui.dlVersion
+                val all = songs.all { Downloads.state(it.id) == Downloads.State.Done }
+                IconPill(if (all) Icons.Rounded.DownloadDone else Icons.Rounded.Download, if (all) "Downloaded" else "Download") {
+                    if (all) Ui.say("All downloaded") else Ui.download(songs)
+                }
+            }
+            if (ps.view == View.Downloads && songs.isNotEmpty()) Pill("Remove all") { Ui.removeDownloadsMenu() }
         }
     }
+}
+
+@Composable
+private fun IconPill(icon: ImageVector, label: String, onClick: () -> Unit) {
+    Box(
+        Modifier.size(38.dp).clip(CircleShape).background(Color(0x14FFFFFF)).clickable(onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) { Icon(icon, label, tint = Color.White, modifier = Modifier.size(20.dp)) }
 }
 
 private fun pageSongs(ps: PageState): List<Item> =

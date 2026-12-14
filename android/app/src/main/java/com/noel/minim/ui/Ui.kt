@@ -13,6 +13,7 @@ import androidx.compose.runtime.snapshots.SnapshotStateList
 import androidx.media3.common.C as MC
 import androidx.media3.common.Player
 import androidx.media3.session.MediaController
+import com.noel.minim.Downloads
 import com.noel.minim.Item
 import com.noel.minim.Kind
 import com.noel.minim.MinimApp
@@ -34,6 +35,7 @@ sealed class View {
     data class Playlist(val id: String, val title: String) : View()
     data class Album(val id: String) : View()
     data class Artist(val id: String) : View()
+    data object Downloads : View()
 }
 
 enum class Tab { Home, Search, Library }
@@ -90,6 +92,9 @@ object Ui {
     var position by mutableLongStateOf(0L)
     var duration by mutableLongStateOf(0L)
 
+    /** bumps when downloads change, so download marks redraw */
+    var dlVersion by mutableIntStateOf(0)
+
     private var inited = false
 
     fun init() {
@@ -102,6 +107,15 @@ object Ui {
         repeat = app.prefs.repeat
         for (t in Tab.entries) if (stacks[t]!!.isEmpty()) reset(t)
         scope.launch { MinimApp.status.collect { if (it.isNotEmpty()) say(it); MinimApp.status.value = "" } }
+        scope.launch {
+            Downloads.version.collect {
+                dlVersion++
+                for (st in stacks.values) for (ps in st) if (ps.view == View.Downloads) {
+                    ps.page = withContext(Dispatchers.IO) { Downloads.page() }
+                    ps.rev++
+                }
+            }
+        }
         if (signedIn) scope.launch {
             val r = withContext(Dispatchers.IO) { runCatching { api.check() } }
             r.onSuccess { (ok, name) ->
@@ -217,6 +231,7 @@ object Ui {
         is View.Playlist -> api.browse(v.id)
         is View.Album -> api.album(v.id)
         is View.Artist -> api.browse(v.id)
+        View.Downloads -> Downloads.page()
     }
 
     private fun noteLikes(items: List<Item>) {
@@ -489,6 +504,51 @@ object Ui {
         })
     }
 
+    // ------------------------------------------------------------ downloads
+    fun download(songs: List<Item>) {
+        val n = Downloads.add(songs)
+        say(
+            when {
+                n == 0 -> "Already downloaded"
+                n == 1 -> "Downloading 1 song"
+                else -> "Downloading $n songs"
+            }
+        )
+    }
+
+    fun downloadContainer(it: Item) {
+        say("Loading…")
+        scope.launch {
+            val r = withContext(Dispatchers.IO) {
+                runCatching {
+                    when (it.kind) {
+                        Kind.Album -> api.album(it.id)
+                        else -> api.browse(if (it.kind == Kind.Playlist && !it.id.startsWith("VL")) "VL${it.id}" else it.id)
+                    }.let { p ->
+                        // long playlists come in parts: fetch them all before queueing the download
+                        val songs = p.songs().toMutableList()
+                        var c = p.sections.lastOrNull { s -> s.style == Style.List && s.cont != null }?.cont
+                        var parts = 0
+                        while (c != null && parts++ < 50) {
+                            val more = api.more(c)
+                            songs += more.songs().ifEmpty { more.sections.flatMap { s -> s.items }.filter { x -> x.kind == Kind.Song && x.ok } }
+                            c = more.sections.lastOrNull { s -> s.cont != null }?.cont
+                        }
+                        songs
+                    }
+                }
+            }
+            r.onSuccess { download(it) }.onFailure { e -> say("Couldn't load: ${e.message}") }
+        }
+    }
+
+    fun removeDownloadsMenu() {
+        menu = Menu("Remove all downloads?", "The songs stay in your library; only the copies on this phone go", entries = listOf("Remove all" to {
+            Downloads.removeAll()
+            say("Downloads removed")
+        }))
+    }
+
     // ------------------------------------------------------------ menus
     fun songMenu(it: Item, queueIdx: Int? = null) {
         val e = mutableListOf<Pair<String, () -> Unit>>(
@@ -503,6 +563,14 @@ object Ui {
             e.add((if (l) "Remove from Liked music" else "Like") to { rate(it, !l) })
             e.add("Add to playlist…" to { playlistMenu(listOf(it)) })
         }
+        when (Downloads.state(it.id)) {
+            Downloads.State.None -> e.add("Download" to { download(listOf(it)) })
+            Downloads.State.Pending -> e.add("Downloading… (tap to cancel)" to { Downloads.remove(it.id) })
+            Downloads.State.Done -> e.add("Remove download" to {
+                Downloads.remove(it.id)
+                say("Download removed")
+            })
+        }
         queueIdx?.let { q -> if (q != index) e.add("Remove from queue" to { unqueue(q) }) }
         menu = Menu(it.title, it.artists.ifEmpty { it.sub }, it.thumb, e)
     }
@@ -513,6 +581,7 @@ object Ui {
             e.add("Play" to { playContainer(it, false, false) })
             e.add("Shuffle" to { playContainer(it, true, false) })
             e.add("Add to queue" to { playContainer(it, false, true) })
+            e.add("Download" to { downloadContainer(it) })
         }
         menu = Menu(it.title, it.sub, it.thumb, e)
     }

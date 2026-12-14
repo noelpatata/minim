@@ -29,6 +29,7 @@ class MinimApp : Application(), SingletonImageLoader.Factory {
         prefs = Prefs(this)
         api = Api(http, prefs)
         streams = Streams(http)
+        Downloads.resume()
     }
 
     override fun newImageLoader(context: Context): ImageLoader = ImageLoader.Builder(context)
@@ -69,7 +70,7 @@ fun Item.toMedia(): MediaItem {
         .setTitle(title)
         .setArtist(artists.ifEmpty { sub })
         .setAlbumTitle(album.ifEmpty { null })
-        .setArtworkUri(big(thumb, 544)?.let { Uri.parse(it) })
+        .setArtworkUri((Downloads.art(id) ?: big(thumb, 544))?.let { Uri.parse(it) })
         .setIsPlayable(true)
         .setIsBrowsable(false)
         .setExtras(x)
@@ -90,6 +91,6 @@ fun MediaItem.toItem(): Item {
         albumId = x?.getString("albumId"),
         sub = x?.getString("sub") ?: m.artist?.toString() ?: "",
         secs = x?.getInt("secs", -1)?.takeIf { it >= 0 },
-        thumb = x?.getString("thumb"),
+        thumb = Downloads.art(mediaId) ?: x?.getString("thumb"),
     )
 }

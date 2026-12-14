@@ -47,6 +47,9 @@ Qué trae la versión de móvil:
   de canciones parecidas cuando se acaba la cola.
 - Sigue sonando con la pantalla apagada, con **controles en la pantalla de bloqueo y en la
   notificación** (y en los auriculares / el reloj).
+- **Descargas para escuchar sin internet**: "Download" en el menú de una canción, playlist o
+  álbum (o el botón ⬇ de su página). Las canciones descargadas están en Biblioteca → Downloads,
+  que funciona sin conexión y sin iniciar sesión, y suenan desde el móvil aunque estés en línea.
 - Inicio de sesión con Google dentro de la app, y elección de canal (también canales de marca).
 - Igual que en el PC, **cuenta en tu historial de YouTube Music** lo que escuchas (y el tiempo
   escuchado), así tus recomendaciones siguen aprendiendo.

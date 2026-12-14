@@ -44,6 +44,7 @@ private class Watch(val vid: String) {
     val segs = mutableListOf<Pair<Double, Double>>()
     var play: Play? = null
     var fetching = false
+    var retryAt = 0.0
     var sent = 0.0
     var nextPing = 0.0
 
@@ -173,7 +174,7 @@ class PlaybackService : MediaSessionService() {
         val i = player.nextMediaItemIndex
         if (i == C.INDEX_UNSET) return
         val vid = player.getMediaItemAt(i).mediaId
-        if (app.streams.cached(vid) != null) return
+        if (app.streams.cached(vid) != null || Downloads.audio(vid) != null) return
         scope.launch(Dispatchers.IO) { runCatching { app.streams.resolve(vid) } }
     }
 
@@ -206,7 +207,7 @@ class PlaybackService : MediaSessionService() {
         val w = watch ?: return
         if (player.currentMediaItem?.mediaId != w.vid) return
         if (player.isPlaying) w.at(player.currentPosition / 1000.0)
-        if (w.play == null && !w.fetching && w.heard() >= REPORT_AFTER) {
+        if (w.play == null && !w.fetching && w.heard() >= REPORT_AFTER && nowF() >= w.retryAt) {
             w.fetching = true
             scope.launch {
                 val p = withContext(Dispatchers.IO) { runCatching { app.api.playTracking(w.vid) } }
@@ -214,7 +215,11 @@ class PlaybackService : MediaSessionService() {
                 p.onSuccess {
                     w.play = it
                     ping(w, false)
-                }.onFailure { Log.w(TAG, "tracking failed $it") }
+                }.onFailure {
+                    // offline (a downloaded song away from wifi): try again in a minute
+                    w.retryAt = nowF() + 60
+                    Log.w(TAG, "tracking failed $it")
+                }
             }
         } else if (w.play != null && nowF() >= w.nextPing) {
             ping(w, false)
