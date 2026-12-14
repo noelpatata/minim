@@ -1,0 +1,29 @@
+# Artefactos de compilación de Rust
+/rs/target/
+
+# Entorno de Python local (específico de la máquina; no es portable)
+/venv/
+
+# Binarios pesados que NO van en git (se descargan aparte / van en la Release)
+/bin/*.dll
+/bin/*.a
+/dl/
+*.7z
+
+# El ejecutable compilado y la build portable (van como asset de la Release)
+/Minim.exe
+/*.zip
+/payload/
+/dist/
+
+# Implementación antigua en Python (sustituida por la versión en Rust)
+/minim.pyw
+/minim.pyw.bak-*
+
+# Basura de Python y del sistema
+__pycache__/
+*.pyc
+*.bak
+*.bak-*
+.DS_Store
+Thumbs.db
