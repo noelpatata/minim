@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The PC icon (make_icon.py): a white eighth note on the coral disc, scaled to the
+     adaptive-icon safe zone (the middle 66 of 108). -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="256"
+    android:viewportHeight="256">
+    <group
+        android:pivotX="128"
+        android:pivotY="128"
+        android:scaleX="0.62"
+        android:scaleY="0.62">
+        <!-- note head -->
+        <path
+            android:fillColor="#FFFFFF"
+            android:pathData="M101,150a31,23 0,1 1,0 46a31,23 0,1 1,0 -46z" />
+        <!-- stem -->
+        <path
+            android:fillColor="#FFFFFF"
+            android:pathData="M118,60h14v115h-14z" />
+        <!-- flag -->
+        <path
+            android:fillColor="#FFFFFF"
+            android:pathData="M132,60L190,92L190,122L132,92z" />
+    </group>
+</vector>

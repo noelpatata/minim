@@ -1,6 +1,7 @@
 # Minim
 
 **Un reproductor de YouTube Music para Windows que apenas gasta RAM.**
+**Y ahora también para el móvil: [📱 versión de Android](#-versión-para-móvil-android).**
 
 Minim reproduce tu música de YouTube Music (tus playlists, tu biblioteca, tu historial, radios…)
 ocupando **unos 40–55 MB de memoria**, en lugar de los cientos de MB que se come Spotify o una
@@ -27,6 +28,39 @@ No hay que instalar nada, ni Python, ni compilar nada. El ZIP ya trae dentro tod
 
 > El resto del repositorio es el **código fuente**, para quien quiera mirarlo o compilarlo él mismo.
 > Si solo quieres escuchar música, **no necesitas el código: te basta con el ZIP de Releases.**
+
+---
+
+## 📱 Versión para móvil (Android)
+
+Minim también tiene **versión de teléfono**: una app nativa de Android con el mismo aspecto y la
+misma idea (ligera: unos 90 MB mientras suena; sin anuncios de la app; tu propia cuenta de YouTube Music).
+
+👉 **En [Releases](../../releases) baja `Minim-android-x.y.z.apk`** (es la versión para el móvil;
+el ZIP es la de Windows). Ábrelo en el teléfono y acepta instalar desde esa fuente. Android 8 o
+superior.
+
+Qué trae la versión de móvil:
+
+- Inicio, búsqueda y tu biblioteca (playlists, álbumes, artistas, "Me gusta").
+- Cola, aleatorio, repetir, radio de una canción o de un artista, y **reproducción automática**
+  de canciones parecidas cuando se acaba la cola.
+- Sigue sonando con la pantalla apagada, con **controles en la pantalla de bloqueo y en la
+  notificación** (y en los auriculares / el reloj).
+- Inicio de sesión con Google dentro de la app, y elección de canal (también canales de marca).
+- Igual que en el PC, **cuenta en tu historial de YouTube Music** lo que escuchas (y el tiempo
+  escuchado), así tus recomendaciones siguen aprendiendo.
+
+En el móvil no hace falta ni yt-dlp ni Node: los enlaces de audio se piden directamente a YouTube
+con el cliente de visionOS, que los da sin cifrar. El código está en [`android/`](android) (Kotlin +
+Jetpack Compose, audio con Media3/ExoPlayer).
+
+**Compilarla tú:** con el SDK de Android instalado,
+```
+cd android
+gradlew assembleRelease
+```
+El APK sale en `android/app/build/outputs/apk/release/`.
 
 ---
 
@@ -123,6 +157,10 @@ Minim no sería posible sin:
 
 Cada uno conserva su propia licencia; en el ZIP portable se incluyen esos componentes para que
 funcione sin instalar nada.
+
+La versión de Android usa además **[AndroidX Media3 / ExoPlayer](https://developer.android.com/media/media3)**,
+**[Jetpack Compose](https://developer.android.com/compose)**, **[OkHttp](https://square.github.io/okhttp/)**
+y **[Coil](https://coil-kt.github.io/coil/)** (todos Apache 2.0).
 
 ## Aviso
 
