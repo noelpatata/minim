@@ -1,5 +1,6 @@
 package com.noel.minim
 
+import android.content.Context
 import android.util.Log
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
@@ -111,16 +112,28 @@ private fun clientVersion(): String {
 private fun sha1Hex(s: String): String = MessageDigest.getInstance("SHA-1").digest(s.toByteArray()).joinToString("") { "%02x".format(it) }
 
 /** YouTube Music (InnerTube WEB_REMIX) client: the same requests the PC version makes. */
-class Api(private val http: OkHttpClient, private val prefs: Prefs) {
+class Api(private val ctx: Context, private val http: OkHttpClient, private val prefs: Prefs) {
     @Volatile private var visitor: String? = null
     private val cookieLock = Any()
 
-    val signedIn: Boolean get() = prefs.cookie?.let { cookieGet(it, "__Secure-3PAPISID") } != null
+    val signedIn: Boolean get() = prefs.phoneAccount != null || prefs.cookie?.let { cookieGet(it, "__Secure-3PAPISID") } != null
 
     private fun headers(b: Request.Builder) {
+        val phone = prefs.phoneAccount
         val cookie = prefs.cookie
         val sapisid = cookie?.let { cookieGet(it, "__Secure-3PAPISID") }
-        if (cookie != null && sapisid != null) {
+        if (phone != null) {
+            // a Google account on the phone: an OAuth token instead of cookies (see PhoneAccount)
+            val t = PhoneAccount.token(ctx, phone) ?: throw HttpError(401, "Google wants you to sign in again")
+            b.header("User-Agent", UA_ANON)
+            b.header("Accept", "*/*")
+            b.header("Accept-Language", "en-US,en;q=0.5")
+            b.header("X-Origin", ORIGIN)
+            b.header("Origin", ORIGIN)
+            b.header("Authorization", "Bearer $t")
+            b.header("X-Goog-Request-Time", nowSecs().toString())
+            prefs.pageId?.let { b.header("X-Goog-PageId", it) }
+        } else if (cookie != null && sapisid != null) {
             b.header("User-Agent", prefs.ua ?: UA_ANON)
             b.header("Accept", "*/*")
             b.header("Accept-Language", "en-US,en;q=0.5")
@@ -175,24 +188,41 @@ class Api(private val http: OkHttpClient, private val prefs: Prefs) {
         val user = JSONObject()
         prefs.pageId?.let { user.put("onBehalfOfUser", it) }
         body.put("context", JSONObject().put("client", JSONObject().put("clientName", "WEB_REMIX").put("clientVersion", clientVersion()).put("hl", "en")).put("user", user))
-        val url = BASE + endpoint + "?alt=json&prettyPrint=false" + (if (signedIn) "&key=$KEY" else "") + extra
-        val b = Request.Builder().url(url).post(body.toString().toRequestBody(JSON_TYPE))
-        headers(b)
-        http.newCall(b.build()).execute().use { r ->
-            takeCookies(url, r.headers("Set-Cookie"))
-            val text = r.body.string()
-            val v = try { JSONObject(text) } catch (_: Exception) { JSONObject() }
-            if (r.code >= 400) throw HttpError(r.code, "HTTP ${r.code}: ${v.str("error", "message") ?: ""}")
-            return v
+        // the API key goes with cookie sessions only (an OAuth token carries its own project)
+        val key = if (prefs.phoneAccount == null && signedIn) "&key=$KEY" else ""
+        val url = BASE + endpoint + "?alt=json&prettyPrint=false" + key + extra
+        return retryingToken {
+            val b = Request.Builder().url(url).post(body.toString().toRequestBody(JSON_TYPE))
+            headers(b)
+            http.newCall(b.build()).execute().use { r ->
+                takeCookies(url, r.headers("Set-Cookie"))
+                val text = r.body.string()
+                val v = try { JSONObject(text) } catch (_: Exception) { JSONObject() }
+                if (r.code >= 400) throw HttpError(r.code, "HTTP ${r.code}: ${v.str("error", "message") ?: ""}")
+                v
+            }
         }
     }
 
-    private fun getAuth(url: String): Int {
+    private fun getAuth(url: String): Int = retryingToken {
         val b = Request.Builder().url(url).get()
         headers(b)
         http.newCall(b.build()).execute().use { r ->
             takeCookies(url, r.headers("Set-Cookie"))
-            return r.code
+            if (r.code == 401 && prefs.phoneAccount != null) throw HttpError(401, "HTTP 401")
+            r.code
+        }
+    }
+
+    /** A phone-account token Google refuses (expired early, revoked) is dropped and asked for once more. */
+    private fun <T> retryingToken(call: () -> T): T {
+        try {
+            return call()
+        } catch (e: HttpError) {
+            if (e.code != 401 || prefs.phoneAccount == null) throw e
+            Log.w(TAG, "token refused, getting a new one")
+            PhoneAccount.invalidate(ctx)
+            return call()
         }
     }
 

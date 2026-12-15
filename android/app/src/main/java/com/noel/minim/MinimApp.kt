@@ -27,7 +27,7 @@ class MinimApp : Application(), SingletonImageLoader.Factory {
         app = this
         http = OkHttpClient.Builder().connectTimeout(15, TimeUnit.SECONDS).readTimeout(30, TimeUnit.SECONDS).build()
         prefs = Prefs(this)
-        api = Api(http, prefs)
+        api = Api(this, http, prefs)
         streams = Streams(http)
         Downloads.resume()
     }

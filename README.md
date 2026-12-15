@@ -50,7 +50,9 @@ Qué trae la versión de móvil:
 - **Descargas para escuchar sin internet**: "Download" en el menú de una canción, playlist o
   álbum (o el botón ⬇ de su página). Las canciones descargadas están en Biblioteca → Downloads,
   que funciona sin conexión y sin iniciar sesión, y suenan desde el móvil aunque estés en línea.
-- Inicio de sesión con Google dentro de la app, y elección de canal (también canales de marca).
+- **Inicio de sesión con la cuenta de Google que ya tienes en el teléfono** ("Choose account",
+  eliges la cuenta y das permiso a YouTube; sin escribir la contraseña). También se puede entrar
+  con correo y contraseña, y elegir canal (también canales de marca).
 - Igual que en el PC, **cuenta en tu historial de YouTube Music** lo que escuchas (y el tiempo
   escuchado), así tus recomendaciones siguen aprendiendo.
 
@@ -64,6 +66,10 @@ cd android
 gradlew assembleRelease
 ```
 El APK sale en `android/app/build/outputs/apk/release/`.
+
+Ojo: el inicio con la cuenta del teléfono solo funciona en el APK de Releases, porque Google lo
+autoriza por la firma del APK. Si la compilas tú (con otra firma), usa "Sign in with a password
+instead".
 
 ---
 

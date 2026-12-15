@@ -13,6 +13,7 @@ import androidx.compose.runtime.snapshots.SnapshotStateList
 import androidx.media3.common.C as MC
 import androidx.media3.common.Player
 import androidx.media3.session.MediaController
+import com.noel.minim.PhoneAccount
 import com.noel.minim.Downloads
 import com.noel.minim.Item
 import com.noel.minim.Kind
@@ -618,6 +619,7 @@ object Ui {
     }
 
     fun signOut() {
+        PhoneAccount.forget()
         app.prefs.signOut()
         signedIn = false
         account = null
@@ -628,14 +630,28 @@ object Ui {
 
     /** The sign-in WebView reached music.youtube.com with a session. */
     fun signedInWith(cookie: String, ua: String) {
+        PhoneAccount.forget()
+        app.prefs.phoneAccount = null
         app.prefs.cookie = cookie
         app.prefs.ua = ua
-        app.prefs.pageId = null
-        signInOpen = false
-        signedIn = true
         // only Minim keeps the session from here on (two clients rotating one session looks like theft)
         CookieManager.getInstance().removeAllCookies(null)
         CookieManager.getInstance().flush()
+        afterSignIn()
+    }
+
+    /** Google gave a YouTube token for an account on the phone (PhoneAccount). */
+    fun signedInWithPhone(name: String) {
+        app.prefs.cookie = null
+        app.prefs.ua = null
+        app.prefs.phoneAccount = name
+        afterSignIn()
+    }
+
+    private fun afterSignIn() {
+        app.prefs.pageId = null
+        signInOpen = false
+        signedIn = true
         say("Signed in")
         scope.launch {
             val chk = withContext(Dispatchers.IO) { runCatching { api.check() } }.getOrNull()
