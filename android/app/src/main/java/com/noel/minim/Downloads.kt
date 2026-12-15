@@ -219,7 +219,7 @@ object Downloads {
         val tmp = File(dir, "${song.id}.part")
         var attempt = 0
         while (true) {
-            val s = app.streams.resolve(song.id, fresh = attempt >= 2)
+            val s = app.streams.resolve(song.id, fresh = attempt >= 2, newVisitor = attempt == 2)
             Streams.waitUntil(s.availableAt)
             // in 4 MB pieces: one long open-ended request can be slowed to playback speed
             var forbidden = false

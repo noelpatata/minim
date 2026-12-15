@@ -9,7 +9,6 @@ import android.webkit.CookieManager
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
-import androidx.activity.compose.LocalActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
@@ -45,16 +44,14 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 
-private const val LOGIN = "https://accounts.google.com/ServiceLogin?continue=https%3A%2F%2Fmusic.youtube.com"
-
 /**
- * Sign-in: a Google account already on the phone first (account picker + Google's consent, no
- * password), the WebView login as the way in for any other account.
+ * Sign-in: pick a Google account on the phone (its email prefilled on Google's page) or type
+ * any other account; both end in the same WebView login.
  */
 @Composable
 fun SignInScreen() {
     var web by remember { mutableStateOf<String?>(null) }
-    web?.let { WebSignIn(it) } ?: PhoneSignIn(onLink = { web = it }, onPassword = { web = LOGIN })
+    web?.let { WebSignIn(it) } ?: PhoneSignIn(onOpen = { web = it })
 }
 
 @Composable
@@ -66,45 +63,30 @@ private fun SignInHeader(title: String) {
 }
 
 @Composable
-private fun PhoneSignIn(onLink: (String) -> Unit, onPassword: () -> Unit) {
-    val activity = LocalActivity.current
-    var busy by remember { mutableStateOf<String?>(null) }
-    var error by remember { mutableStateOf<String?>(null) }
+private fun PhoneSignIn(onOpen: (String) -> Unit) {
     val pick = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { res ->
         val name = res.data?.getStringExtra(AccountManager.KEY_ACCOUNT_NAME)
-        if (res.resultCode != Activity.RESULT_OK || name == null || activity == null) return@rememberLauncherForActivityResult
-        busy = "Asking Google for $name…"
-        error = null
-        PhoneAccount.webLogin(activity, name) { r ->
-            busy = null
-            r.onSuccess(onLink)
-            r.onFailure { error = "Google said no: ${it.message ?: it.javaClass.simpleName}" }
-        }
+        if (res.resultCode == Activity.RESULT_OK && name != null) onOpen(PhoneAccount.loginUrl(name))
     }
     Column(Modifier.fillMaxSize().background(C.bg).statusBarsPadding().navigationBarsPadding()) {
         SignInHeader("Sign in to YouTube Music")
         Column(Modifier.fillMaxSize().padding(32.dp), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
             Text("Use an account on this phone", color = C.text, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
             Spacer(Modifier.height(8.dp))
-            Text("Pick one of the Google accounts already signed in on the phone. No password needed.", color = C.dim, fontSize = 14.sp)
+            Text("Pick one of the Google accounts on the phone. Google then checks it's you (password or a prompt on the phone), only this once: Minim stays signed in.", color = C.dim, fontSize = 14.sp)
             Spacer(Modifier.height(20.dp))
-            Pill("Choose account", primary = true, icon = Icons.Rounded.AccountCircle) {
-                if (busy == null) pick.launch(PhoneAccount.pickIntent())
-            }
+            Pill("Choose account", primary = true, icon = Icons.Rounded.AccountCircle) { pick.launch(PhoneAccount.pickIntent()) }
             Spacer(Modifier.height(12.dp))
-            Pill("Sign in with a password instead", onClick = onPassword)
-            Spacer(Modifier.height(20.dp))
-            busy?.let { Text(it, color = C.dim, fontSize = 13.sp) }
-            error?.let { Text(it, color = C.accent, fontSize = 13.sp) }
+            Pill("Use another account", onClick = { onOpen(PhoneAccount.loginUrl()) })
         }
     }
 }
 
 /**
- * Google sign-in in a WebView ([start] = the password login, or a one-time link for an account
- * on the phone). Once it lands on music.youtube.com with a session cookie, the
- * cookies and the WebView's own user agent become Minim's session (the PC version takes the
- * same pair from a Brave window) and the WebView is thrown away.
+ * Google sign-in in a WebView ([start] = Google's login page, maybe with an email filled in).
+ * Once it lands on music.youtube.com with a session cookie, the cookies and the WebView's own
+ * user agent become Minim's session (the PC version takes the same pair from a Brave window) and
+ * the WebView is thrown away.
  */
 @SuppressLint("SetJavaScriptEnabled")
 @Composable

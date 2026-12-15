@@ -96,10 +96,20 @@ class Streams(private val http: OkHttpClient) {
         }
     }
 
-    /** Blocking; call it off the main thread. */
-    fun resolve(vid: String, fresh: Boolean = false): Stream {
-        if (!fresh) cached(vid)?.let { return it }
-        var v = player(vid, visitorId(false))
+    /**
+     * Blocking; call it off the main thread. [newVisitor]: start a new anonymous visitor first.
+     * YouTube sometimes flags a visitor id, and then every stream URL it gets answers 403 until
+     * the app restarts (seen 16-12-2026); the 403 retries ask for this, and the stream cache
+     * (URLs of the old visitor) and idle connections go too.
+     */
+    fun resolve(vid: String, fresh: Boolean = false, newVisitor: Boolean = false): Stream {
+        if (newVisitor) {
+            Log.i("Minim", "403s on $vid: new visitor id")
+            cache.clear()
+            http.connectionPool.evictAll()
+        }
+        if (!fresh && !newVisitor) cached(vid)?.let { return it }
+        var v = player(vid, visitorId(newVisitor))
         var tries = 0
         while (v.str("playabilityStatus", "status") == "LOGIN_REQUIRED" && tries++ < 3) {
             // "confirm you're not a bot": comes and goes; start a new visitor and ask again

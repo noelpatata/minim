@@ -41,7 +41,8 @@ class YtDataSource(private val upstream: HttpDataSource, private val streams: St
         var attempt = 0
         while (true) {
             val s = try {
-                streams.resolve(vid, fresh = attempt >= 2)
+                // 403 twice: a new URL with a new visitor id (a flagged visitor 403s every URL)
+                streams.resolve(vid, fresh = attempt >= 2, newVisitor = attempt == 2 || attempt == 4)
             } catch (e: Exception) {
                 throw IOException("can't resolve $vid: ${e.message}", e)
             }
