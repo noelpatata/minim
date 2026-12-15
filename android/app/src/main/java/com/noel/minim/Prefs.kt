@@ -16,11 +16,6 @@ class Prefs(ctx: Context) {
         get() = p.getString("ua", null)
         set(v) = p.edit().putString("ua", v).apply()
 
-    /** Google account on the phone Minim signed in with (OAuth via Play services); null = WebView cookies or signed out */
-    var phoneAccount: String?
-        get() = p.getString("phone_account", null)
-        set(v) = p.edit().putString("phone_account", v).apply()
-
     /** brand channel pageId (X-Goog-PageId / onBehalfOfUser); null = the main channel */
     var pageId: String?
         get() = p.getString("page_id", null)
@@ -44,6 +39,6 @@ class Prefs(ctx: Context) {
         set(v) = p.edit().putInt("repeat", v).apply()
 
     fun signOut() {
-        p.edit().remove("cookie").remove("ua").remove("page_id").remove("account").remove("phone_account").apply()
+        p.edit().remove("cookie").remove("ua").remove("page_id").remove("account").apply()
     }
 }

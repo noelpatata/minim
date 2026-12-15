@@ -53,8 +53,8 @@ private const val LOGIN = "https://accounts.google.com/ServiceLogin?continue=htt
  */
 @Composable
 fun SignInScreen() {
-    var web by remember { mutableStateOf(false) }
-    if (web) WebSignIn() else PhoneSignIn(onPassword = { web = true })
+    var web by remember { mutableStateOf<String?>(null) }
+    web?.let { WebSignIn(it) } ?: PhoneSignIn(onLink = { web = it }, onPassword = { web = LOGIN })
 }
 
 @Composable
@@ -66,7 +66,7 @@ private fun SignInHeader(title: String) {
 }
 
 @Composable
-private fun PhoneSignIn(onPassword: () -> Unit) {
+private fun PhoneSignIn(onLink: (String) -> Unit, onPassword: () -> Unit) {
     val activity = LocalActivity.current
     var busy by remember { mutableStateOf<String?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
@@ -75,9 +75,9 @@ private fun PhoneSignIn(onPassword: () -> Unit) {
         if (res.resultCode != Activity.RESULT_OK || name == null || activity == null) return@rememberLauncherForActivityResult
         busy = "Asking Google for $name…"
         error = null
-        PhoneAccount.request(activity, name) { r ->
+        PhoneAccount.webLogin(activity, name) { r ->
             busy = null
-            r.onSuccess { Ui.signedInWithPhone(name) }
+            r.onSuccess(onLink)
             r.onFailure { error = "Google said no: ${it.message ?: it.javaClass.simpleName}" }
         }
     }
@@ -86,7 +86,7 @@ private fun PhoneSignIn(onPassword: () -> Unit) {
         Column(Modifier.fillMaxSize().padding(32.dp), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
             Text("Use an account on this phone", color = C.text, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
             Spacer(Modifier.height(8.dp))
-            Text("Pick one of the Google accounts already signed in on the phone and allow YouTube access. No password needed.", color = C.dim, fontSize = 14.sp)
+            Text("Pick one of the Google accounts already signed in on the phone. No password needed.", color = C.dim, fontSize = 14.sp)
             Spacer(Modifier.height(20.dp))
             Pill("Choose account", primary = true, icon = Icons.Rounded.AccountCircle) {
                 if (busy == null) pick.launch(PhoneAccount.pickIntent())
@@ -101,13 +101,14 @@ private fun PhoneSignIn(onPassword: () -> Unit) {
 }
 
 /**
- * Google sign-in in a WebView. Once it lands on music.youtube.com with a session cookie, the
+ * Google sign-in in a WebView ([start] = the password login, or a one-time link for an account
+ * on the phone). Once it lands on music.youtube.com with a session cookie, the
  * cookies and the WebView's own user agent become Minim's session (the PC version takes the
  * same pair from a Brave window) and the WebView is thrown away.
  */
 @SuppressLint("SetJavaScriptEnabled")
 @Composable
-private fun WebSignIn() {
+private fun WebSignIn(start: String) {
     var loading by remember { mutableStateOf(true) }
     var web by remember { mutableStateOf<WebView?>(null) }
     var done by remember { mutableStateOf(false) }
@@ -152,7 +153,7 @@ private fun WebSignIn() {
                             Ui.signedInWith(cookie, ua)
                         }
                     }
-                    loadUrl(LOGIN)
+                    loadUrl(start)
                 }
             },
         )
